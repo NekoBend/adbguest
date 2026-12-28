@@ -1,4 +1,4 @@
-"""adbguest imports only the standard library and adbwire, never a program above it."""
+"""adbguest imports only the standard library, and no other package of its family."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ import pytest
 import adbguest
 
 PACKAGE_DIR = Path(adbguest.__file__).parent
-ALLOWED = frozenset({"adbwire", "adbguest"})
-BLOCKED = ("uiprobe", "stateset", "uidrive", "uicrawl")
+ALLOWED = frozenset({"adbguest"})
+BLOCKED = ("adbwire", "uiprobe", "stateset", "uidrive", "uicrawl")
 DYNAMIC_MODULES = frozenset({"importlib", "runpy", "pkgutil"})
 DYNAMIC_NAMES = frozenset({"__import__", "exec", "eval", "import_module"})
 
@@ -73,8 +73,8 @@ def dynamic_uses(source: str) -> set[str]:
 
 def forbidden_in(source: str, module: str, *, package: bool = False) -> list[str]:
     """What `source` must not have: an import of anything but the standard
-    library, adbwire and adbguest; an import of importlib, runpy or pkgutil; and
-    a use of `__import__`, `exec`, `eval` or `import_module`."""
+    library and adbguest; an import of importlib, runpy or pkgutil; and a use of
+    `__import__`, `exec`, `eval` or `import_module`."""
     imports = imported_names(source, module, package=package)
     return sorted(
         {
@@ -94,7 +94,7 @@ def test_the_walk_finds_the_package_modules() -> None:
     assert modules["adbguest.clipjar"].name == "clipjar.py"
 
 
-def test_every_module_imports_only_the_standard_library_and_adbwire() -> None:
+def test_every_module_imports_only_the_standard_library() -> None:
     bad = {
         name: found
         for name, path in package_modules().items()
@@ -124,7 +124,8 @@ def test_every_module_imports_only_the_standard_library_and_adbwire() -> None:
         ),
         ("try:\n    import uidrive\nexcept ImportError:\n    pass\n", ["uidrive"]),
         ("class C:\n    from uiprobe.x import y\n", ["uiprobe.x", "uiprobe.x.y"]),
-        ("import adbwirex", ["adbwirex"]),
+        ("import adbwire", ["adbwire"]),
+        ("from adbwire.adb import AdbClient", ["adbwire.adb", "adbwire.adb.AdbClient"]),
         ("import adbguest_extra.part", ["adbguest_extra.part"]),
         ("from .. import uiprobe", [".."]),
         ("from ..uiprobe import x", ["..uiprobe"]),
@@ -163,7 +164,6 @@ def test_the_checker_catches_a_forbidden_import_in_each_form(
     [
         "from __future__ import annotations",
         "import os, hashlib\nfrom dataclasses import dataclass\nimport os.path",
-        "import adbwire\nfrom adbwire.adb import AdbClient",
         "import adbguest.clipjar\nfrom adbguest import clipjar",
         "from . import clipjar",
         "from .clipjar import DEVICE_JAR",
@@ -191,7 +191,7 @@ def test_the_checker_resolves_relative_imports_from_a_package_and_a_module() -> 
     }
 
 
-def test_every_module_imports_afresh_without_the_programs_above_it(
+def test_every_module_imports_afresh_without_the_other_packages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     recorded = {

@@ -1,4 +1,4 @@
-"""adbguest's own table for the offline checks of tests/adbwire/offline_rules.py.
+"""adbguest's own table for the offline checks of tests/offline_rules.py.
 
 adbguest only builds bytes in memory. Its source imports nothing that reaches
 the network, starts a process or opens a file, so its table allows no call.
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.adbwire.offline_rules import Rules, source_problems, table_problems
+from .offline_rules import Rules, source_problems, table_problems
 
 # The folder of this checkout, not of whichever adbguest is installed.
 ROOT = next(
@@ -26,8 +26,6 @@ RULES = Rules(
         "hashlib": "hashes bytes or an open stream it is given; opens no path",
         "typing": "annotations",
     },
-    # The constant that holds uidrive's read-only flags.
-    sibling_flags=frozenset({"_READ_FLAGS"}),
 )
 CLIPJAR = "adbguest/clipjar.py"
 
@@ -54,7 +52,6 @@ def test_the_table_holds_nothing_spare() -> None:
         ("open('jar', 'wb')", "can open or change files"),
         ("vars()['JAR_SHA256'] = ''", "reaches module globals"),
         ("import hashlib; hashlib.sha256 = None", "changes attributes of modules"),
-        ("_READ_FLAGS = 0", "touches _READ_FLAGS"),
     ],
 )
 def test_each_rule_holds_for_the_helper_builder(line: str, problem: str) -> None:
