@@ -82,7 +82,7 @@ The helper reaches the clipboard service through reflection, as the shell user. 
 - **Clear soon.** Clearing replaces whatever is on the clipboard at that moment, also something that was copied after the helper's text. Do not run two helpers at the same time.
 - **Look for compiled copies.** Some Android versions leave compiled copies of a jar in `/data/local/tmp/oat/<abi>/`, here `uiprobe-clip.odex`, `uiprobe-clip.vdex` and possibly `uiprobe-clip.art`. The helper does not remove them. When only the files are removed, empty `oat/<abi>` folders stay.
 - **Check that the jar is gone, after every run.** It stays when the helper did not start, and it can stay when its own attempt to delete it failed, which it does not report.
-- **Expect a `dalvik-cache` folder.** On the API 24 emulator, `/data/local/tmp/dalvik-cache` was there after a run. `uiautomator` makes the same folder, so it can also come from another tool.
+- **A `dalvik-cache` folder may be there.** On the API 24 emulator, `/data/local/tmp/dalvik-cache` stayed after a run in which `uiautomator` was used too. `uiautomator` makes that folder; whether the helper adds files to it is not known.
 - **Other programs can see the text.** Until it is cleared, the text is an ordinary clipboard entry. A keyboard with a clipboard history, for example, can keep a copy that clearing does not reach.
 
 ## Development
