@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import importlib
 import os
 import shutil
 import socket
@@ -119,11 +118,17 @@ def test_they_are_refused_outside_a_test_too(event: str, refusals: list[str]) ->
     refusals.clear()
 
 
-def test_multiprocessing_cannot_be_imported(refusals: list[str]) -> None:
-    assert "multiprocessing" not in sys.modules
+@pytest.mark.parametrize("name", ["multiprocessing", "multiprocessing.spawn"])
+def test_importing_multiprocessing_is_refused(name: str, refusals: list[str]) -> None:
+    # Announced only: the module may be loaded already.
     with pytest.raises(conftest.RefusedError):
-        importlib.import_module("multiprocessing")
+        sys.audit("import", name, None, None, None, None)
     refusals.clear()
+    sys.audit("import", "multiprocessingx", None, None, None, None)
+
+
+def test_the_name_of_this_machine_may_be_asked_for() -> None:
+    sys.audit("socket.gethostname")
 
 
 def test_events_that_the_calls_above_do_not_send_are_refused(
@@ -135,6 +140,9 @@ def test_events_that_the_calls_above_do_not_send_are_refused(
         opened = conftest._changes("open", (path, "wb", 0), tmp_path)
         owned = conftest._changes("os.chown", (path, 0, 0, -1), tmp_path)
         assert (opened is not None, owned is not None) == (refused, refused)
+        for event in ("os.setxattr", "os.removexattr"):  # Linux only
+            changed = conftest._changes(event, (path, "user.x"), tmp_path)
+            assert (changed is not None) == refused
         copied = conftest._changes("_winapi.CopyFile2", ("a", path, 0), tmp_path)
         assert (copied is not None) == refused
     assert conftest._changes("open", (outside / "old", "rb", 0), tmp_path) is None
@@ -217,7 +225,7 @@ def test_a_relative_name_is_not_opened_for_writing(
     # `os.open` with a `dir_fd` sends the same event as without one.
     monkeypatch.chdir(tmp_path)
     with pytest.raises(conftest.RefusedError):
-        os.open("new", os.O_WRONLY | os.O_CREAT)
+        os.close(os.open("new", os.O_WRONLY | os.O_CREAT))
     refusals.clear()
 
 
@@ -272,6 +280,40 @@ def test_a_test_that_swallows_a_refusal_fails_at_its_end(outside: Path) -> None:
         (outside / "new").write_bytes(b"")
 
 
+@pytest.mark.xfail(
+    strict=True, raises=pytest.fail.Exception, reason="a swallowed refusal"
+)
+def test_a_skip_does_not_hide_a_refusal(outside: Path) -> None:
+    with contextlib.suppress(conftest.RefusedError):
+        (outside / "new").write_bytes(b"")
+    pytest.skip("after a refusal")
+
+
+def test_a_refusal_after_the_last_test_fails_the_run(refusals: list[str]) -> None:
+    quiet = conftest.pytest_sessionfinish()
+    next(quiet)
+    with pytest.raises(StopIteration):
+        quiet.send(None)
+    late = conftest.pytest_sessionfinish()
+    next(late)
+    refusals.append("a trial")
+    with pytest.raises(pytest.exit.Exception, match="a trial") as caught:
+        late.send(None)
+    assert caught.value.returncode == 1
+    refusals.clear()
+
+
+def test_another_kind_of_test_is_not_collected(request: pytest.FixtureRequest) -> None:
+    conftest.pytest_collection_modifyitems(request.session.items)
+
+    class Other(pytest.Function):
+        """As pytest makes one for a method of a `unittest.TestCase`."""
+
+    other = Other.from_parent(request.node.parent, name="x", callobj=lambda: None)
+    with pytest.raises(pytest.UsageError, match="plain test functions"):
+        conftest.pytest_collection_modifyitems([request.node, other])
+
+
 def test_what_was_refused_fails_a_test(refusals: list[str]) -> None:
     conftest._fail_on_refusals("nothing")
     refusals.append("a trial")
@@ -284,7 +326,8 @@ def test_the_guard_is_on_and_every_test_passes_through_it(
     request: pytest.FixtureRequest,
 ) -> None:
     assert conftest._Guard.armed
-    # The hook that arms it is called for the functions that pytest collects.
+    # The hook that arms it is called for plain functions, and no others are
+    # collected (see above).
     items = request.session.items
     assert request.node in items
     assert [

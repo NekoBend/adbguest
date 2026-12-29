@@ -15,7 +15,7 @@ The helper as it is pinned now was tried on emulators with API 24, 36 and 37. It
 ## What it does and does not do
 
 - It builds the helper in memory, from Python source: a jar of 2,990 bytes that holds one DEX file. There is no checked-in binary, no download, no JDK and no Android SDK.
-- `pinned_jar()` and `require_pinned()` give out only the helper that was tried: a jar whose SHA-256 is not `JAR_SHA256` is a `ValueError`. Get the bytes that you send from one of the two; `build_jar()`, which they build on, checks nothing.
+- `pinned_jar()` and `require_pinned()` give out only the helper that was tried: a jar whose SHA-256 is not `JAR_SHA256` is a `ValueError`. `pinned_jar()` builds the jar and checks it; `require_pinned()` checks bytes that you already have. `build_jar()` alone does not check the pinned hash, so send nothing that comes from it unchecked.
 - It opens no network connection, starts no program, and opens no file of its own. (Python itself still opens files to load modules and codecs.)
 - It has no command, and it uses only the Python standard library.
 - It cannot read the device clipboard, and it is no general compiler: the DEX writer knows only the instructions that this helper needs.
@@ -76,6 +76,7 @@ The helper reaches the clipboard service through reflection, as the shell user. 
 
 ### What the caller has to take care of
 
+- **Assume that the text is on the clipboard as soon as you tried to send the whole line,** until you read `cleared`. The helper sets the clipboard before it prints `ok`, so a connection that breaks in between leaves the text there although no `ok` came.
 - **Keep the input and the connection open until the text may go.** The end of the input can make the helper clear at once. Closing the adb connection ended the helper at once on the emulators; when that happened after `ok`, the text stayed on the clipboard, and the 15 seconds did not help.
 - **Clear soon.** Clearing replaces whatever is on the clipboard at that moment, also something that was copied after the helper's text. Do not run two helpers at the same time.
 - **Look for compiled copies.** Some Android versions leave compiled copies of a jar in `/data/local/tmp/oat/<abi>/`, here `uiprobe-clip.odex`, `uiprobe-clip.vdex` and possibly `uiprobe-clip.art`. The helper does not remove them.
@@ -92,7 +93,7 @@ uv run ty check
 uv run pytest
 ```
 
-The tests need no device and no adb. A guard refuses the network and starting a program during the whole test run, and, while a test runs, changing a file outside that test's own temporary folder.
+The tests need no device and no adb. A guard refuses the network and starting a program during the whole test run, and, while the function of a test runs, changing a file outside that test's own temporary folder. Changes of files while tests are collected and in fixtures are not judged.
 
 A test builds the jar and checks its bytes with a DEX reader that is written apart from the builder. The hash stands in `adbguest.clipjar` and once more in `tests/test_clipjar.py`. A change to the helper changes the hash, and the new jar has to be tried on emulators before the two are updated.
 

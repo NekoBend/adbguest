@@ -3,9 +3,10 @@
 adbguest only builds bytes, so no test needs more than that. The guard is one
 audit hook. On every thread it refuses
 
-* the network and starting a process, `multiprocessing` included, from the
+* the network, starting a process and importing `multiprocessing`, from the
   moment this file is loaded: while tests are collected and in fixtures of
-  every scope too;
+  every scope too. Only the name of this machine may be asked for: pytest
+  writes it into its reports;
 * while the function of a test runs, each change of a file outside the
   `tmp_path` of the test. A test that does not take `tmp_path` may change
   nothing at all. Before and after it, pytest writes files of its own, so a
@@ -16,10 +17,13 @@ one (so `shutil.rmtree` too, on Linux), and opening a relative name for
 writing, because the event does not say relative to what.
 
 A refused action raises `RefusedError`. It is also written down, and a test that
-swallowed the error fails at its end. One that was swallowed before a test,
-as in a fixture, fails the next test. Reading files is not judged. The hook
-sees what Python announces as audit events; it is an aid against mistakes and
-no sandbox.
+swallowed the error fails at its end, also when it is skipped then. One that was
+swallowed outside a test, as in a fixture, fails the next test or, after the
+last one, the run. Only plain test functions and methods are collected: pytest
+calls those of a `unittest.TestCase` in a way that this guard does not see.
+
+Reading files is not judged. The hook sees what Python announces as audit
+events; it is an aid against mistakes and no sandbox.
 """
 
 from __future__ import annotations
@@ -50,6 +54,7 @@ REFUSED = (
     "_winapi.CreateProcess",
     "sqlite3.connect",  # creates its file without an "open" event
 )
+HARMLESS = frozenset({"socket.gethostname"})
 # File event -> the positions of the paths it changes, and of the folder
 # descriptors that a relative path would be taken against.
 CHANGES: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
@@ -59,15 +64,25 @@ CHANGES: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
     "os.link": ((0, 1), (2, 3)),
     "os.mkdir": ((0,), (2,)),
     "os.remove": ((0,), (1,)),
+    "os.removexattr": ((0,), ()),
     "os.rename": ((0, 1), (2, 3)),
     "os.rmdir": ((0,), (1,)),
+    "os.setxattr": ((0,), ()),
     "os.symlink": ((1,), (2,)),
     "os.truncate": ((0,), ()),
     "os.utime": ((0,), (3,)),
 }
 # These act on the file behind a link; the others act on the link itself.
 FOLLOWS_LINKS = frozenset(
-    {"_winapi.CopyFile2", "os.chmod", "os.chown", "os.truncate", "os.utime"}
+    {
+        "_winapi.CopyFile2",
+        "os.chmod",
+        "os.chown",
+        "os.removexattr",
+        "os.setxattr",
+        "os.truncate",
+        "os.utime",
+    }
 )
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 WRITE_FLAGS |= getattr(os, "O_TEMPORARY", 0)  # Windows: deletes it on closing
@@ -108,7 +123,7 @@ def _is_inside(path: object, folder: Path | None, *, follow: bool) -> bool:
 
 def _starts_or_connects(event: str, args: tuple[object, ...]) -> str | None:
     """Say why `event` is refused at any time, or return None."""
-    if event.startswith(REFUSED):
+    if event.startswith(REFUSED) and event not in HARMLESS:
         return event
     # Its helper processes start by calls that not every Python announces.
     if event == "import" and str(args[0]).partition(".")[0] == "multiprocessing":
@@ -160,6 +175,25 @@ def _fail_on_refusals(when: str) -> None:
         pytest.fail(f"{when} did what no test may do: {refused}", pytrace=False)
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Refuse a kind of test whose function `pytest_pyfunc_call` does not call."""
+    if other := [item.nodeid for item in items if type(item) is not pytest.Function]:
+        msg = f"write these as plain test functions, the guard needs it: {other}"
+        raise pytest.UsageError(msg)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_sessionfinish() -> Generator[None, object, object]:
+    """Fail the run for what was refused after the last test."""
+    result = yield
+    if _Guard.refusals:
+        msg = (
+            f"something after the last test did what no test may do: {_Guard.refusals}"
+        )
+        pytest.exit(msg, returncode=pytest.ExitCode.TESTS_FAILED)
+    return result
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> Generator[None, object, object]:
     """Judge changes of files while the function of a test runs."""
@@ -171,6 +205,9 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> Generator[None, object, o
     _Guard.armed = True
     try:
         result = yield
+    except pytest.skip.Exception:
+        _fail_on_refusals("the test, before it was skipped,")
+        raise
     except BaseException:
         _Guard.refusals.clear()  # the test fails anyway, with its own error
         raise
