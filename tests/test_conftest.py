@@ -300,19 +300,36 @@ def test_no_other_end_of_a_test_hides_a_refusal(
     assert refusals == []
 
 
-def test_the_guard_ends_with_the_run() -> None:
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, pytest.exit.Exception])
+def test_a_stop_of_the_run_stays_one(
+    stop: type[BaseException], request: pytest.FixtureRequest, refusals: list[str]
+) -> None:
+    call = conftest.pytest_pyfunc_call(request.node)
+    next(call)
+    refusals.append("a trial")
+    with pytest.raises(stop):
+        call.throw(stop("stop"))
+    assert refusals == ["a trial"]  # reported at the end of the run
+    refusals.clear()
+
+
+def test_the_guard_ends_with_the_run(refusals: list[str]) -> None:
+    refusals.append("a trial")
     conftest.pytest_unconfigure()
     try:
+        assert refusals == []
         sys.audit("subprocess.Popen")
     finally:
         conftest.pytest_configure()
-    with contextlib.suppress(conftest.RefusedError):
+    with pytest.raises(conftest.RefusedError):
         sys.audit("subprocess.Popen")
-    assert conftest._Guard.refusals == ["subprocess.Popen"]
-    conftest._Guard.refusals.clear()
+    refusals.clear()
 
 
-def test_subtests_can_be_used(subtests: pytest.Subtests) -> None:
+def test_subtests_can_be_used(
+    subtests: pytest.Subtests,
+    capsys: pytest.CaptureFixture[str],  # noqa: ARG001 - for a run with --capture=fd
+) -> None:
     with subtests.test("one"):
         assert True
 

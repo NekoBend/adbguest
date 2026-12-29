@@ -4,7 +4,7 @@ adbguest only builds bytes, so no test needs more than that. The guard is one
 audit hook. On every thread it refuses
 
 * the network, starting a process and importing `multiprocessing`, from the
-  moment this file is loaded: while tests are collected and in fixtures of
+  start of the run to its end: while tests are collected and in fixtures of
   every scope too. Only the name of this machine may be asked for: pytest
   writes it into its reports;
 * while the function of a test runs, each change of a file outside the
@@ -23,8 +23,8 @@ last one, the run. Only plain test functions and methods are collected: pytest
 calls those of a `unittest.TestCase` in a way that this guard does not see.
 
 Reading files is not judged, nor is writing to a file that is open already. The
-rules hold until pytest is done. The hook sees what Python announces as audit
-events; it is an aid against mistakes and no sandbox.
+hook sees what Python announces as audit events; it is an aid against mistakes
+and no sandbox.
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ class RefusedError(RuntimeError):
 class _Guard:
     """What the audit hook knows about the running test."""
 
-    on = True  # pytest runs, or loads this file to run
+    on = False  # pytest runs
     armed = False  # a test function runs, so changes of files are judged
     folder: Path | None = None
     refusals: ClassVar[list[str]] = []
@@ -180,13 +180,14 @@ def _fail_on_refusals(when: str) -> None:
 
 
 def pytest_configure() -> None:
-    """Switch the guard on, also for a second run in the same process."""
+    """Switch the guard on: tests are collected after this."""
     _Guard.on = True
 
 
 def pytest_unconfigure() -> None:
-    """Leave whatever started pytest in this process alone after the run."""
+    """Leave alone whatever started pytest in this process, and its next run."""
     _Guard.on = False
+    _Guard.refusals.clear()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -222,6 +223,8 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> Generator[None, object, o
     except RefusedError:
         _Guard.refusals.clear()  # the error says it already
         raise
+    except (KeyboardInterrupt, pytest.exit.Exception):
+        raise  # the run stops here, and `pytest_sessionfinish` reports the rest
     except BaseException as error:
         # A skip, for example, must not hide what was refused before it.
         if _Guard.refusals:
