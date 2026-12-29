@@ -55,7 +55,7 @@ require_pinned(jar)  # the same check again, for example right before sending
 
 ## The clipboard helper on the device
 
-What follows is fixed by the bytes of the jar, so it changes only together with `JAR_SHA256`.
+What follows is fixed by the bytes of the jar, so it changes only together with `JAR_SHA256`. To read what the helper does, start with the docstring of [`clipjar.py`](src/adbguest/clipjar.py): it holds the whole helper as the Java that it stands for. The bytecode is written out below it, and the pinned hash is the constant `JAR_SHA256` in the same file.
 
 The jar must be at `DEVICE_JAR`. The shell user runs it with:
 
@@ -76,11 +76,13 @@ The helper reaches the clipboard service through reflection, as the shell user. 
 
 ### What the caller has to take care of
 
+- **Pass no secret through the helper.** A password or a token does not belong on the clipboard: other programs can read it there, and clearing does not reach every copy.
 - **Assume that the text is on the clipboard as soon as you tried to send the whole line,** until you read `cleared`. The helper sets the clipboard before it prints `ok`, so when a connection breaks in between, the text can be there although no `ok` came.
 - **Keep the input and the connection open until the text may go.** The end of the input can make the helper clear at once. Closing the adb connection ended the helper at once on the emulators; when that happened after `ok`, the text stayed on the clipboard, and the 15 seconds did not help.
 - **Clear soon.** Clearing replaces whatever is on the clipboard at that moment, also something that was copied after the helper's text. Do not run two helpers at the same time.
-- **Look for compiled copies.** Some Android versions leave compiled copies of a jar in `/data/local/tmp/oat/<abi>/`, here `uiprobe-clip.odex`, `uiprobe-clip.vdex` and possibly `uiprobe-clip.art`. The helper does not remove them.
+- **Look for compiled copies.** Some Android versions leave compiled copies of a jar in `/data/local/tmp/oat/<abi>/`, here `uiprobe-clip.odex`, `uiprobe-clip.vdex` and possibly `uiprobe-clip.art`. The helper does not remove them. When only the files are removed, empty `oat/<abi>` folders stay.
 - **Check that the jar is gone, after every run.** It stays when the helper did not start, and it can stay when its own attempt to delete it failed, which it does not report.
+- **Expect a `dalvik-cache` folder.** On the API 24 emulator, `/data/local/tmp/dalvik-cache` was there after a run. `uiautomator` makes the same folder, so it can also come from another tool.
 - **Other programs can see the text.** Until it is cleared, the text is an ordinary clipboard entry. A keyboard with a clipboard history, for example, can keep a copy that clearing does not reach.
 
 ## Development
