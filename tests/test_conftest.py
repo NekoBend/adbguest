@@ -275,7 +275,9 @@ def test_a_swallowed_refusal_is_reported(outside: Path, refusals: list[str]) -> 
 @pytest.mark.xfail(
     strict=True,
     # The refusal of this test, and not one that a fixture left before it.
-    raises=pytest.RaisesExc(pytest.fail.Exception, match="^the test did"),
+    raises=pytest.RaisesExc(
+        pytest.fail.Exception, match="^the test did what no test may do:"
+    ),
     reason="a swallowed refusal",
 )
 def test_a_test_that_swallows_a_refusal_fails_at_its_end(outside: Path) -> None:
