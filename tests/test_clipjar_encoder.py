@@ -516,6 +516,12 @@ def test_uleb_uses_seven_bits_a_byte_with_the_high_bit_meaning_more(value, expec
     assert clipjar.uleb(value) == expected
 
 
+@pytest.mark.parametrize("value", [-1, -128, -(2**32)])
+def test_uleb_refuses_a_negative_value(value):
+    with pytest.raises(ValueError, match="unsigned LEB128"):
+        clipjar.uleb(value)
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
