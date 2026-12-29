@@ -17,9 +17,9 @@ adbguest is alpha software, and no version is tagged yet. Only the latest commit
 Any way to make adbguest break a rule that its documentation states is a vulnerability. For example:
 
 - `pinned_jar()` or `require_pinned()` returns bytes whose SHA-256 is not `JAR_SHA256`.
-- Importing or using adbguest opens a network connection, starts a program, or opens a file.
-- The clipboard helper does something on the device that the README does not describe: it reads the clipboard, deletes a file other than its own jar, prints the text it was given, or puts a text on the clipboard when its input ended before the line feed.
+- adbguest opens a network connection, starts a program, or opens a file. The files that Python itself opens to load modules and codecs do not count.
+- The clipboard helper does something on the device that the README does not describe: it reads the clipboard, deletes a file other than its own jar, prints the text it was given, or changes the clipboard when its input ended before the line feed.
 
-Documented limits are not vulnerabilities, such as a text that stays on the clipboard after the adb connection was closed, or a compiled copy of the jar that Android leaves behind. A limit as the README describes it can go in an ordinary issue. If you find a security impact that it does not describe, report it privately.
+Documented limits are not vulnerabilities, such as a text that stays on the clipboard after the adb connection was closed, or a jar or a compiled copy of it that is left behind. A limit as the README describes it can go in an ordinary issue. If you find a security impact that it does not describe, report it privately.
 
 How a helper is pushed, started and cleaned up is up to the program that uses adbguest. That program has its own security policy.

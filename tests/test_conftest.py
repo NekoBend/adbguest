@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import os
 import shutil
 import socket
 import sqlite3
-import subprocess
 import sys
 import threading
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,15 +19,11 @@ from . import conftest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 # What each does to the folder `f`, which holds the file "old". Should the guard
 # fail, only that throwaway folder is touched.
 OUTSIDE: dict[str, Callable[[Path], object]] = {
-    "socket": lambda _: socket.socket(),
-    "connect": lambda _: socket.create_connection(("127.0.0.1", 9), timeout=1),
-    "name lookup": lambda _: socket.getaddrinfo("localhost", 80),
-    "program": lambda _: subprocess.run([sys.executable, "-c", ""], check=False),
+    "socket": lambda _: socket.socket().close(),
     "database": lambda f: sqlite3.connect(f / "new").close(),
     "open w": lambda f: (f / "new").open("w").close(),
     "open x": lambda f: (f / "new").open("xb").close(),
@@ -47,9 +44,10 @@ OUTSIDE: dict[str, Callable[[Path], object]] = {
     "truncate": lambda f: os.truncate(f / "old", 0),
     "copy": lambda f: shutil.copyfile(f / "old", f / "new"),
 }
-# Asked of the guard without doing them: what one of these starts would run on
-# if the guard let it through, and some exist on one system only.
+# Only announced, not done: what one of these starts or reaches would be real if
+# the guard let it through, and some exist on one system only.
 STARTS = (
+    "_posixsubprocess.fork_exec",
     "_winapi.CreateProcess",
     "os.exec",
     "os.fork",
@@ -61,6 +59,7 @@ STARTS = (
     "pty.spawn",
     "socket.bind",
     "socket.connect",
+    "socket.getaddrinfo",
     "sqlite3.connect",
     "subprocess.Popen",
 )
@@ -68,10 +67,7 @@ STARTS = (
 
 @pytest.fixture(scope="module")
 def outside(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A folder that is not the `tmp_path` of any test.
-
-    Its scope lets it be made before the guard of a test is armed.
-    """
+    """A folder that is not the `tmp_path` of any test."""
     folder = tmp_path_factory.mktemp("outside")
     (folder / "old").write_bytes(b"old")
     (folder / "empty").mkdir()
@@ -107,9 +103,27 @@ def test_a_test_with_tmp_path_is_refused_them_too(
 
 
 @pytest.mark.parametrize("event", STARTS)
-def test_each_of_these_events_is_refused(event: str, tmp_path: Path) -> None:
-    assert conftest._refusal(event, (), None) == event
-    assert conftest._refusal(event, (), tmp_path) == event
+def test_each_of_these_events_is_refused(event: str, refusals: list[str]) -> None:
+    with pytest.raises(conftest.RefusedError):
+        sys.audit(event)
+    assert refusals == [event]
+    refusals.clear()
+
+
+@pytest.mark.parametrize("event", STARTS)
+def test_they_are_refused_outside_a_test_too(event: str, refusals: list[str]) -> None:
+    # As while tests are collected, or in a fixture.
+    conftest._Guard.armed = False
+    with pytest.raises(conftest.RefusedError):
+        sys.audit(event)
+    refusals.clear()
+
+
+def test_multiprocessing_cannot_be_imported(refusals: list[str]) -> None:
+    assert "multiprocessing" not in sys.modules
+    with pytest.raises(conftest.RefusedError):
+        importlib.import_module("multiprocessing")
+    refusals.clear()
 
 
 def test_events_that_the_calls_above_do_not_send_are_refused(
@@ -118,10 +132,12 @@ def test_events_that_the_calls_above_do_not_send_are_refused(
     # C code that opens a file by its mode alone sends no flags; and changing
     # the owner is not possible on every system.
     for path, refused in ((outside / "old", True), (tmp_path / "a", False)):
-        opened = conftest._refusal("open", (path, "wb", 0), tmp_path)
-        owned = conftest._refusal("os.chown", (path, 0, 0, -1), tmp_path)
+        opened = conftest._changes("open", (path, "wb", 0), tmp_path)
+        owned = conftest._changes("os.chown", (path, 0, 0, -1), tmp_path)
         assert (opened is not None, owned is not None) == (refused, refused)
-    assert conftest._refusal("open", (outside / "old", "rb", 0), tmp_path) is None
+        copied = conftest._changes("_winapi.CopyFile2", ("a", path, 0), tmp_path)
+        assert (copied is not None) == refused
+    assert conftest._changes("open", (outside / "old", "rb", 0), tmp_path) is None
 
 
 def test_files_below_tmp_path_can_be_changed(tmp_path: Path) -> None:
@@ -182,6 +198,43 @@ def test_a_name_relative_to_a_descriptor_is_refused(
     refusals.clear()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="links need a right on Windows")
+def test_the_folder_above_a_link_is_the_one_above_its_target(
+    outside: Path, tmp_path: Path, refusals: list[str]
+) -> None:
+    (tmp_path / "link").symlink_to(outside / "empty")
+    with pytest.raises(conftest.RefusedError):
+        # Written with `..`: this is a file in `outside`, not in `tmp_path`.
+        os.mkdir(f"{tmp_path}/link/../new")  # noqa: PTH102
+    with pytest.raises(conftest.RefusedError):
+        os.truncate(f"{tmp_path}/link/../old", 0)
+    refusals.clear()
+
+
+def test_a_relative_name_is_not_opened_for_writing(
+    tmp_path: Path, refusals: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `os.open` with a `dir_fd` sends the same event as without one.
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(conftest.RefusedError):
+        os.open("new", os.O_WRONLY | os.O_CREAT)
+    refusals.clear()
+
+
+def test_pytest_can_capture_the_output_of_a_test(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    os.write(1, b"text")
+    assert capfd.readouterr().out == "text"
+
+
+def test_pytest_can_capture_the_bytes_of_a_test(
+    capfdbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    os.write(1, b"text")
+    assert capfdbinary.readouterr().out == b"text"
+
+
 def test_reading_is_not_judged(outside: Path) -> None:
     assert (outside / "old").read_bytes()
     os.close(os.open(outside / "old", os.O_RDONLY))
@@ -203,26 +256,39 @@ def test_another_thread_is_refused_too(outside: Path, refusals: list[str]) -> No
     refusals.clear()
 
 
-def test_a_swallowed_refusal_stays_on_the_list(
-    outside: Path, refusals: list[str]
-) -> None:
-    # The fixture fails a test whose list is not empty at its end.
+def test_a_swallowed_refusal_is_reported(outside: Path, refusals: list[str]) -> None:
     with contextlib.suppress(conftest.RefusedError):
         (outside / "new").write_bytes(b"")
     assert refusals == [f"open {str(outside / 'new')!r} for writing"]
     refusals.clear()
 
 
-def test_every_collected_test_runs_under_the_guard(
+@pytest.mark.xfail(
+    strict=True, raises=pytest.fail.Exception, reason="a swallowed refusal"
+)
+def test_a_test_that_swallows_a_refusal_fails_at_its_end(outside: Path) -> None:
+    # Strict: this test passes only by failing in that way.
+    with contextlib.suppress(conftest.RefusedError):
+        (outside / "new").write_bytes(b"")
+
+
+def test_what_was_refused_fails_a_test(refusals: list[str]) -> None:
+    conftest._fail_on_refusals("nothing")
+    refusals.append("a trial")
+    with pytest.raises(pytest.fail.Exception, match="a trial"):
+        conftest._fail_on_refusals("this test")
+    assert refusals == []
+
+
+def test_the_guard_is_on_and_every_test_passes_through_it(
     request: pytest.FixtureRequest,
 ) -> None:
-    # A fixture of the same name in a test module would replace the guard.
-    guard = conftest.refusals._get_wrapped_function()
+    assert conftest._Guard.armed
+    # The hook that arms it is called for the functions that pytest collects.
     items = request.session.items
     assert request.node in items
-    for item in items:
-        assert isinstance(item, pytest.Function)
-        found = item._fixtureinfo.name2fixturedefs.get("refusals")
-        assert "refusals" in item.fixturenames, item.nodeid
-        assert found is not None, item.nodeid
-        assert found[-1].func is guard, item.nodeid
+    assert [
+        item.nodeid for item in items if not isinstance(item, pytest.Function)
+    ] == []
+    # A conftest.py in a folder below could take the call away from the hook.
+    assert list(Path(__file__).parent.rglob("conftest.py")) == [Path(conftest.__file__)]

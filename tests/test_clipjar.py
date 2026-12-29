@@ -126,7 +126,7 @@ def test_the_jar_holds_one_stored_classes_dex():
         assert info.date_time == (1980, 1, 1, 0, 0, 0)
 
 
-def test_the_device_path_is_the_one_the_plan_names():
+def test_the_device_path_of_the_jar_is_unchanged():
     assert clipjar.DEVICE_JAR == "/data/local/tmp/uiprobe-clip.jar"
 
 

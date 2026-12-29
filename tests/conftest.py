@@ -1,13 +1,23 @@
-"""A guard for every test: no network, no program, no write outside `tmp_path`.
+"""A guard for the tests: no network, no program, no write outside `tmp_path`.
 
 adbguest only builds bytes, so no test needs more than that. The guard is one
-audit hook, armed from the setup of a test to its teardown. It refuses by
-default, on every thread: an event of the network or of a new process, and
-every file event that changes something outside the `tmp_path` of the test. A
-test that does not ask for `tmp_path` may change nothing at all.
+audit hook. On every thread it refuses
+
+* the network and starting a process, `multiprocessing` included, from the
+  moment this file is loaded: while tests are collected and in fixtures of
+  every scope too;
+* while the function of a test runs, each change of a file outside the
+  `tmp_path` of the test. A test that does not take `tmp_path` may change
+  nothing at all. Before and after it, pytest writes files of its own, so a
+  module that is loaded and a fixture are not judged.
+
+What is unclear is refused: a file named by a descriptor, a name relative to
+one (so `shutil.rmtree` too, on Linux), and opening a relative name for
+writing, because the event does not say relative to what.
 
 A refused action raises `RefusedError`. It is also written down, and a test that
-swallowed the error fails at its end. Reading files is not judged. The hook
+swallowed the error fails at its end. One that was swallowed before a test,
+as in a fixture, fails the next test. Reading files is not judged. The hook
 sees what Python announces as audit events; it is an aid against mistakes and
 no sandbox.
 """
@@ -17,17 +27,19 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
-# An event that starts with one of these is refused, whatever its arguments.
+# An event that starts with one of these is refused at any time, whatever its
+# arguments.
 REFUSED = (
     "socket.",
     "subprocess.",
+    "_posixsubprocess.",
     "os.system",
     "os.exec",
     "os.fork",  # os.forkpty too
@@ -41,6 +53,7 @@ REFUSED = (
 # File event -> the positions of the paths it changes, and of the folder
 # descriptors that a relative path would be taken against.
 CHANGES: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
+    "_winapi.CopyFile2": ((1,), ()),
     "os.chmod": ((0,), (2,)),
     "os.chown": ((0,), (3,)),
     "os.link": ((0, 1), (2, 3)),
@@ -53,8 +66,11 @@ CHANGES: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
     "os.utime": ((0,), (3,)),
 }
 # These act on the file behind a link; the others act on the link itself.
-FOLLOWS_LINKS = frozenset({"open", "os.chmod", "os.chown", "os.truncate", "os.utime"})
+FOLLOWS_LINKS = frozenset(
+    {"_winapi.CopyFile2", "os.chmod", "os.chown", "os.truncate", "os.utime"}
+)
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+WRITE_FLAGS |= getattr(os, "O_TEMPORARY", 0)  # Windows: deletes it on closing
 
 
 class RefusedError(RuntimeError):
@@ -64,9 +80,9 @@ class RefusedError(RuntimeError):
 class _Guard:
     """What the audit hook knows about the running test."""
 
-    armed = False
+    armed = False  # a test function runs, so changes of files are judged
     folder: Path | None = None
-    refusals: list[str]
+    refusals: ClassVar[list[str]] = []
 
 
 def _opens_for_writing(mode: object, flags: object) -> bool:
@@ -79,27 +95,41 @@ def _is_inside(path: object, folder: Path | None, *, follow: bool) -> bool:
     """Whether `path` lies below `folder`; anything unclear does not."""
     if folder is None or not isinstance(path, str | bytes | os.PathLike):
         return False  # a descriptor, for example
-    name = os.path.abspath(os.fsdecode(path))  # noqa: PTH100 - keeps a last link
-    if follow:
+    # `realpath` gets the name as it is written: `link/..` is the folder above
+    # the one that the link leads to, not the one that holds the link.
+    name = os.fsdecode(path)
+    parent, last = os.path.split(name)
+    if follow or last in {"", ".", ".."}:
         real = os.path.realpath(name)
     else:
-        parent, last = os.path.split(name)
         real = os.path.join(os.path.realpath(parent), last)  # noqa: PTH118
     return Path(real).is_relative_to(folder)
 
 
-def _refusal(event: str, args: tuple[object, ...], folder: Path | None) -> str | None:
-    """Say why `event` is refused, or return None."""
+def _starts_or_connects(event: str, args: tuple[object, ...]) -> str | None:
+    """Say why `event` is refused at any time, or return None."""
     if event.startswith(REFUSED):
         return event
-    follow = event in FOLLOWS_LINKS
+    # Its helper processes start by calls that not every Python announces.
+    if event == "import" and str(args[0]).partition(".")[0] == "multiprocessing":
+        return "import multiprocessing"
+    return None
+
+
+def _changes(event: str, args: tuple[object, ...], folder: Path | None) -> str | None:
+    """Say why `event` is refused while a test runs, or return None."""
     if event == "open":
         path, mode, flags = args
-        if not _opens_for_writing(mode, flags) or _is_inside(
-            path, folder, follow=follow
+        if not _opens_for_writing(mode, flags):
+            return None
+        if (
+            isinstance(path, str | bytes | os.PathLike)
+            and os.path.isabs(os.fsdecode(path))  # noqa: PTH117
+            and _is_inside(path, folder, follow=True)
         ):
             return None
         return f"open {path!r} for writing"
+    follow = event in FOLLOWS_LINKS
     if event in CHANGES:
         paths, descriptors = CHANGES[event]
         for position in paths:
@@ -111,9 +141,10 @@ def _refusal(event: str, args: tuple[object, ...], folder: Path | None) -> str |
 
 
 def _audit(event: str, args: tuple[object, ...]) -> None:
-    if not _Guard.armed:
-        return
-    if (why := _refusal(event, args, _Guard.folder)) is not None:
+    why = _starts_or_connects(event, args)
+    if why is None and _Guard.armed:
+        why = _changes(event, args, _Guard.folder)
+    if why is not None:
         _Guard.refusals.append(why)
         msg = f"a test may not do this: {why}"
         raise RefusedError(msg)
@@ -122,23 +153,36 @@ def _audit(event: str, args: tuple[object, ...]) -> None:
 sys.addaudithook(_audit)  # it cannot be removed, so it is added once, here
 
 
-@pytest.fixture(autouse=True)
-def refusals(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[list[str]]:
-    """Arm the guard for this test; what it refused is in the list.
+def _fail_on_refusals(when: str) -> None:
+    if _Guard.refusals:
+        refused = list(_Guard.refusals)
+        _Guard.refusals.clear()
+        pytest.fail(f"{when} did what no test may do: {refused}", pytrace=False)
 
-    A test of the guard itself empties the list after looking at it.
-    """
-    folder = None
-    if "tmp_path" in request.fixturenames:
-        folder = Path(os.path.realpath(request.getfixturevalue("tmp_path")))
+
+@pytest.hookimpl(wrapper=True)
+def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> Generator[None, object, object]:
+    """Judge changes of files while the function of a test runs."""
+    _fail_on_refusals("something before this test")
+    folder = pyfuncitem.funcargs.get("tmp_path")
+    _Guard.folder = folder.resolve() if isinstance(folder, Path) else None
     # A module imported during a test would write its bytecode.
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    _Guard.folder, _Guard.refusals = folder, []
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     _Guard.armed = True
     try:
-        yield _Guard.refusals
+        result = yield
+    except BaseException:
+        _Guard.refusals.clear()  # the test fails anyway, with its own error
+        raise
     finally:
         _Guard.armed = False
-    assert _Guard.refusals == [], "the test did what no test may do"
+        sys.dont_write_bytecode = before
+    _fail_on_refusals("the test")
+    return result
+
+
+@pytest.fixture
+def refusals() -> list[str]:
+    """What the guard refused so far, for the tests of the guard itself: they
+    empty the list after looking at it."""
+    return _Guard.refusals

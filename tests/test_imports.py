@@ -87,10 +87,10 @@ def forbidden_in(source: str, module: str, *, package: bool = False) -> list[str
     )
 
 
-def test_the_walk_finds_the_package_modules() -> None:
+def test_the_package_holds_exactly_these_modules() -> None:
+    # A new module, a command (`__main__`) above all, has to be added here.
     modules = package_modules()
-    assert "adbguest" in modules
-    assert "adbguest.clipjar" in modules
+    assert set(modules) == {"adbguest", "adbguest.clipjar"}
     assert modules["adbguest.clipjar"].name == "clipjar.py"
 
 

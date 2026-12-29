@@ -10,13 +10,13 @@ adbguest only makes the bytes of a helper. It does not talk to adb or to a devic
 
 adbguest is alpha software: the Python API may change in any later version. This is a development snapshot, version 0.1.0a1.dev0; no alpha is tagged yet.
 
-The helper was tried on emulators with API 24, 36 and 37. It was not tried on a real device or on another API level.
+The helper as it is pinned now was tried on emulators with API 24, 36 and 37. It was not tried on a real device or on another API level.
 
 ## What it does and does not do
 
 - It builds the helper in memory, from Python source: a jar of 2,990 bytes that holds one DEX file. There is no checked-in binary, no download, no JDK and no Android SDK.
-- It gives out only the helper that was tried. `pinned_jar()` builds the jar and returns it only when its SHA-256 is `JAR_SHA256`; otherwise it raises `ValueError`.
-- It opens no network connection, starts no program, and opens no file.
+- `pinned_jar()` and `require_pinned()` give out only the helper that was tried: a jar whose SHA-256 is not `JAR_SHA256` is a `ValueError`. Get the bytes that you send from one of the two; `build_jar()`, which they build on, checks nothing.
+- It opens no network connection, starts no program, and opens no file of its own. (Python itself still opens files to load modules and codecs.)
 - It has no command, and it uses only the Python standard library.
 - It cannot read the device clipboard, and it is no general compiler: the DEX writer knows only the instructions that this helper needs.
 
@@ -50,7 +50,7 @@ require_pinned(jar)  # the same check again, for example right before sending
 |---|---|
 | `DEVICE_JAR` | the path on the device: `/data/local/tmp/uiprobe-clip.jar` |
 | `pinned_jar()` | builds the jar and returns it, or raises `ValueError` when its hash is not the pinned one |
-| `require_pinned(data)` | returns `data` when it is a `bytes` object with the pinned hash, or raises `ValueError` |
+| `require_pinned(data)` | returns `data` when its type is exactly `bytes` and its hash is the pinned one, or raises `ValueError` |
 | `JAR_SHA256` | the pinned SHA-256, as lower-case hex digits |
 
 ## The clipboard helper on the device
@@ -65,20 +65,21 @@ CLASSPATH=/data/local/tmp/uiprobe-clip.jar app_process / uiprobe.ClipHelper
 
 The names `uiprobe-clip.jar` and `uiprobe.ClipHelper` come from the project that the helper was written for.
 
-1. The helper deletes its own jar.
+1. The helper tries to delete its own jar. It does not check whether that worked.
 2. It reads its standard input up to the first line feed: the text, in UTF-8. The text itself can therefore hold no line feed. When the input ends before a line feed, the helper exits with status 1, prints nothing and leaves the clipboard as it is.
 3. It puts the text on the clipboard and prints `ok`. What was there before is lost.
-4. It keeps running. When one more byte arrives, or by itself after about 15 seconds, it sets the clipboard to an empty text, prints `cleared` and exits with status 0.
+4. It waits. It stops waiting when one more byte arrives, after about 15 seconds, or when it cannot look at its input any more. Then it sets the clipboard to an empty text, prints `cleared` and exits with status 0.
 
-When something fails, it prints `error: ` with the name of a Java class and exits with status 1. After `ok`, the text can then still be on the clipboard. Each reply is a line of its own. Android can print other lines before them, such as linker warnings.
+When a step other than the waiting fails, it prints `error: ` with the name of a Java class and exits with status 1. After `ok`, the text can then still be on the clipboard. Each reply is a line of its own. Android can print other lines before them, such as linker warnings.
 
-The helper reaches the clipboard service through reflection, as the shell user (`com.android.shell`). On an Android version whose `setPrimaryClip` takes arguments that the helper does not know, it reports an error and does not guess.
+The helper reaches the clipboard service through reflection, as the shell user. It takes the first method named `setPrimaryClip` and fills its arguments by their types: the clip for a `ClipData`, `com.android.shell` for the first `String`, null for every other `String`, and 0 for every `int`. With an argument of another type, with more than five arguments, or without such a method, it reports `java.lang.NoSuchMethodException`. It cannot notice an Android build that gives the same types another meaning.
 
 ### What the caller has to take care of
 
-- **Clear the text while the connection is open.** On the emulators, closing the adb connection ended the helper at once. When that happened after `ok`, the text stayed on the clipboard, and the 15 seconds did not help.
+- **Keep the input and the connection open until the text may go.** The end of the input can make the helper clear at once. Closing the adb connection ended the helper at once on the emulators; when that happened after `ok`, the text stayed on the clipboard, and the 15 seconds did not help.
+- **Clear soon.** Clearing replaces whatever is on the clipboard at that moment, also something that was copied after the helper's text. Do not run two helpers at the same time.
 - **Look for compiled copies.** Some Android versions leave compiled copies of a jar in `/data/local/tmp/oat/<abi>/`, here `uiprobe-clip.odex`, `uiprobe-clip.vdex` and possibly `uiprobe-clip.art`. The helper does not remove them.
-- **Remove the jar when the helper did not start.** The helper deletes it only once it runs.
+- **Check that the jar is gone, after every run.** It stays when the helper did not start, and it can stay when its own attempt to delete it failed, which it does not report.
 - **Other programs can see the text.** Until it is cleared, the text is an ordinary clipboard entry.
 
 ## Development
@@ -91,7 +92,7 @@ uv run ty check
 uv run pytest
 ```
 
-The tests need no device and no adb. A guard fails any test that uses the network, starts a program or writes a file outside its own temporary folder.
+The tests need no device and no adb. A guard refuses the network and starting a program during the whole test run, and, while a test runs, changing a file outside that test's own temporary folder.
 
 A test builds the jar and checks its bytes with a DEX reader that is written apart from the builder. The hash stands in `adbguest.clipjar` and once more in `tests/test_clipjar.py`. A change to the helper changes the hash, and the new jar has to be tried on emulators before the two are updated.
 
