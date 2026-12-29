@@ -96,7 +96,9 @@ unused-ignore-comment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config"]
+# Output is captured without files of its own ("sys"): pytest would open one in
+# the middle of a test that uses subtests, and tests/conftest.py refuses that.
+addopts = ["-ra", "--strict-markers", "--strict-config", "--capture=sys"]
 # If one test runs longer than this (setup, call and teardown together; a
 # failure in setup or call stops the timer before teardown), print the stack
 # of every thread to show where a hang stands. The timeout itself does not

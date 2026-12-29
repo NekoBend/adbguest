@@ -17,12 +17,13 @@ one (so `shutil.rmtree` too, on Linux), and opening a relative name for
 writing, because the event does not say relative to what.
 
 A refused action raises `RefusedError`. It is also written down, and a test that
-swallowed the error fails at its end, also when it is skipped then. One that was
+swallowed the error fails at its end, however it ends. One that was
 swallowed outside a test, as in a fixture, fails the next test or, after the
 last one, the run. Only plain test functions and methods are collected: pytest
 calls those of a `unittest.TestCase` in a way that this guard does not see.
 
-Reading files is not judged. The hook sees what Python announces as audit
+Reading files is not judged, nor is writing to a file that is open already. The
+rules hold until pytest is done. The hook sees what Python announces as audit
 events; it is an aid against mistakes and no sandbox.
 """
 
@@ -95,6 +96,7 @@ class RefusedError(RuntimeError):
 class _Guard:
     """What the audit hook knows about the running test."""
 
+    on = True  # pytest runs, or loads this file to run
     armed = False  # a test function runs, so changes of files are judged
     folder: Path | None = None
     refusals: ClassVar[list[str]] = []
@@ -156,6 +158,8 @@ def _changes(event: str, args: tuple[object, ...], folder: Path | None) -> str |
 
 
 def _audit(event: str, args: tuple[object, ...]) -> None:
+    if not _Guard.on:
+        return
     why = _starts_or_connects(event, args)
     if why is None and _Guard.armed:
         why = _changes(event, args, _Guard.folder)
@@ -173,6 +177,16 @@ def _fail_on_refusals(when: str) -> None:
         refused = list(_Guard.refusals)
         _Guard.refusals.clear()
         pytest.fail(f"{when} did what no test may do: {refused}", pytrace=False)
+
+
+def pytest_configure() -> None:
+    """Switch the guard on, also for a second run in the same process."""
+    _Guard.on = True
+
+
+def pytest_unconfigure() -> None:
+    """Leave whatever started pytest in this process alone after the run."""
+    _Guard.on = False
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -205,11 +219,16 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> Generator[None, object, o
     _Guard.armed = True
     try:
         result = yield
-    except pytest.skip.Exception:
-        _fail_on_refusals("the test, before it was skipped,")
+    except RefusedError:
+        _Guard.refusals.clear()  # the error says it already
         raise
-    except BaseException:
-        _Guard.refusals.clear()  # the test fails anyway, with its own error
+    except BaseException as error:
+        # A skip, for example, must not hide what was refused before it.
+        if _Guard.refusals:
+            refused = list(_Guard.refusals)
+            _Guard.refusals.clear()
+            msg = f"the test did what no test may do, before its own end: {refused}"
+            raise pytest.fail.Exception(msg) from error
         raise
     finally:
         _Guard.armed = False

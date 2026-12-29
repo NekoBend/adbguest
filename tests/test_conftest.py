@@ -9,6 +9,7 @@ import socket
 import sqlite3
 import sys
 import threading
+import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -280,13 +281,40 @@ def test_a_test_that_swallows_a_refusal_fails_at_its_end(outside: Path) -> None:
         (outside / "new").write_bytes(b"")
 
 
-@pytest.mark.xfail(
-    strict=True, raises=pytest.fail.Exception, reason="a swallowed refusal"
+@pytest.mark.parametrize(
+    "end",
+    [pytest.skip.Exception, pytest.xfail.Exception, unittest.SkipTest, ValueError],
 )
-def test_a_skip_does_not_hide_a_refusal(outside: Path) -> None:
+def test_no_other_end_of_a_test_hides_a_refusal(
+    end: type[BaseException], request: pytest.FixtureRequest, refusals: list[str]
+) -> None:
+    call = conftest.pytest_pyfunc_call(request.node)
+    next(call)
+    with pytest.raises(end):
+        call.throw(end("nothing was refused"))
+    call = conftest.pytest_pyfunc_call(request.node)
+    next(call)
+    refusals.append("a trial")
+    with pytest.raises(pytest.fail.Exception, match="a trial"):
+        call.throw(end("after a refusal"))
+    assert refusals == []
+
+
+def test_the_guard_ends_with_the_run() -> None:
+    conftest.pytest_unconfigure()
+    try:
+        sys.audit("subprocess.Popen")
+    finally:
+        conftest.pytest_configure()
     with contextlib.suppress(conftest.RefusedError):
-        (outside / "new").write_bytes(b"")
-    pytest.skip("after a refusal")
+        sys.audit("subprocess.Popen")
+    assert conftest._Guard.refusals == ["subprocess.Popen"]
+    conftest._Guard.refusals.clear()
+
+
+def test_subtests_can_be_used(subtests: pytest.Subtests) -> None:
+    with subtests.test("one"):
+        assert True
 
 
 def test_a_refusal_after_the_last_test_fails_the_run(refusals: list[str]) -> None:

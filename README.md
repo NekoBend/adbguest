@@ -72,16 +72,16 @@ The names `uiprobe-clip.jar` and `uiprobe.ClipHelper` come from the project that
 
 When a step other than the waiting fails, it prints `error: ` with the name of a Java class and exits with status 1. After `ok`, the text can then still be on the clipboard. Each reply is a line of its own. Android can print other lines before them, such as linker warnings.
 
-The helper reaches the clipboard service through reflection, as the shell user. It takes the first method named `setPrimaryClip` and fills its arguments by their types: the clip for a `ClipData`, `com.android.shell` for the first `String`, null for every other `String`, and 0 for every `int`. With an argument of another type, with more than five arguments, or without such a method, it reports `java.lang.NoSuchMethodException`. It cannot notice an Android build that gives the same types another meaning.
+The helper reaches the clipboard service through reflection, as the shell user. It takes the first method named `setPrimaryClip` and fills its arguments by their types: the clip for a `ClipData`, `com.android.shell` for the first `String`, null for every other `String`, and 0 for every `int`, the Android user included. With an argument of another type, with more than five arguments, or without such a method, it reports `java.lang.NoSuchMethodException`. It cannot notice an Android build that gives the same types another meaning.
 
 ### What the caller has to take care of
 
-- **Assume that the text is on the clipboard as soon as you tried to send the whole line,** until you read `cleared`. The helper sets the clipboard before it prints `ok`, so a connection that breaks in between leaves the text there although no `ok` came.
+- **Assume that the text is on the clipboard as soon as you tried to send the whole line,** until you read `cleared`. The helper sets the clipboard before it prints `ok`, so when a connection breaks in between, the text can be there although no `ok` came.
 - **Keep the input and the connection open until the text may go.** The end of the input can make the helper clear at once. Closing the adb connection ended the helper at once on the emulators; when that happened after `ok`, the text stayed on the clipboard, and the 15 seconds did not help.
 - **Clear soon.** Clearing replaces whatever is on the clipboard at that moment, also something that was copied after the helper's text. Do not run two helpers at the same time.
 - **Look for compiled copies.** Some Android versions leave compiled copies of a jar in `/data/local/tmp/oat/<abi>/`, here `uiprobe-clip.odex`, `uiprobe-clip.vdex` and possibly `uiprobe-clip.art`. The helper does not remove them.
 - **Check that the jar is gone, after every run.** It stays when the helper did not start, and it can stay when its own attempt to delete it failed, which it does not report.
-- **Other programs can see the text.** Until it is cleared, the text is an ordinary clipboard entry.
+- **Other programs can see the text.** Until it is cleared, the text is an ordinary clipboard entry. A keyboard with a clipboard history, for example, can keep a copy that clearing does not reach.
 
 ## Development
 
@@ -93,7 +93,7 @@ uv run ty check
 uv run pytest
 ```
 
-The tests need no device and no adb. A guard refuses the network and starting a program during the whole test run, and, while the function of a test runs, changing a file outside that test's own temporary folder. Changes of files while tests are collected and in fixtures are not judged.
+The tests need no device and no adb. A guard refuses the network and starting a program during the whole test run, and, while the function of a test runs, opening a file for writing, moving or deleting one outside that test's own temporary folder. What happens to files while tests are collected and in fixtures is not judged, nor is writing to a file that a fixture had opened.
 
 A test builds the jar and checks its bytes with a DEX reader that is written apart from the builder. The hash stands in `adbguest.clipjar` and once more in `tests/test_clipjar.py`. A change to the helper changes the hash, and the new jar has to be tried on emulators before the two are updated.
 
