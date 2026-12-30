@@ -35,7 +35,7 @@ From the GitHub repository:
 pip install git+https://github.com/NekoBend/adbguest.git
 ```
 
-uiprobe currently ships its own copy of the adbguest package. Until uiprobe depends on this distribution instead, do not install both into one environment: they would claim the same files.
+Older versions of uiprobe shipped their own copy of the adbguest package. Do not install one of those into the same environment as adbguest: both would claim the same files. Newer versions depend on this distribution or do not need it.
 
 ## The Python API
 
