@@ -20,14 +20,15 @@ refuses what no test here needs:
 
 | When | What is refused |
 | --- | --- |
-| during the whole test run | the network, starting a program, `multiprocessing`, `sqlite3` |
-| while the function of a test runs | opening a file for writing, moving or deleting one, outside the `tmp_path` of that test |
+| during the whole test run | the network, starting a program, importing `multiprocessing`, `sqlite3.connect()` |
+| while the function of a test runs | changes of files and folders outside the `tmp_path` of that test: writing, creating, moving, deleting, changing rights or times |
 
+- A test that does not take `tmp_path` may change no file at all.
 - Write with a full path, such as `tmp_path / "file"`. Opening a relative name for
   writing is refused, also inside `tmp_path`.
 - The second row does not hold while tests are collected and in fixtures, nor for
   writing to a file that a fixture had opened.
-- The docstring of the file has the exact rules.
+- The exact rules are the tables `REFUSED` and `CHANGES` in that file.
 
 ## Changing the helper
 

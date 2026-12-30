@@ -25,8 +25,8 @@ runs it and cleans up, as
 [uiprobe](https://github.com/NekoBend/uiprobe) and the tools built with it do for
 `uidrive type --via clipboard`.
 
-**Status: alpha**, version 0.1.0a1.dev0, not tagged yet. The Python API may change
-in any later version.
+**Status: alpha.** This is a development snapshot, version 0.1.0a1.dev0; no alpha is
+tagged yet. The Python API may change in any later version.
 
 ## Installation
 

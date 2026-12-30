@@ -66,10 +66,10 @@ the helper was written for.
 - **Input that ends before a line feed:** the helper prints nothing, leaves the
   clipboard as it is and exits with status 1.
 - **The waiting ends** when one more byte is there to read, after about 15 seconds,
-  or when looking at the input raises an exception.
-- **When something other than the waiting raises an exception,** the helper prints
-  `error: ` with the name of a Java class and exits with status 1. After `ok`, the
-  text can then still be on the clipboard.
+  or when anything in the waiting itself fails. The helper then tries to clear.
+- **When anything else fails,** a Java exception or a Java error, the helper prints
+  `error: ` with the name of its class and exits with status 1. After `ok`, the text
+  can then still be on the clipboard. (Step 1 is the exception: see there.)
 - **Each reply is a line of its own.** Android can print other lines before them,
   such as linker warnings.
 
