@@ -15,8 +15,8 @@ print(DEVICE_JAR, len(jar))  # /data/local/tmp/uiprobe-clip.jar 2990
 ```
 
 - **Small:** a jar of 2,990 bytes, built in memory.
-- **Nothing to set up:** no JDK, no Android SDK, no download, no Python
-  dependency.
+- **Built by Python alone:** the standard library makes the jar, without a JDK or
+  an Android SDK and without a further download.
 - **Pinned:** `pinned_jar()` returns only the jar that was tried, checked by its
   SHA-256.
 
@@ -36,7 +36,8 @@ From GitHub (git is needed):
 pip install git+https://github.com/NekoBend/adbguest.git
 ```
 
-Do you use uiprobe too? Older versions do not fit beside adbguest: see
+Do you use uiprobe too? One from before its commit `95ba989` does not fit beside
+adbguest, and its version number does not tell: see
 [Beside uiprobe](docs/clipboard-helper.md#beside-uiprobe-in-one-environment).
 
 ## What it can do
@@ -68,13 +69,13 @@ It cannot read the clipboard, and it does not compile programs of your own.
   ([which files](docs/clipboard-helper.md#files-that-can-stay)).
 - **Send nothing that comes from `build_jar()` alone:** it does not check the
   hash.
-- **Real devices are untested.** The helper was tried on emulators with API 24, 36
-  and 37, and on no other API level.
+- **Real devices are untested.** The helper as it is pinned now was tried on
+  emulators with API 24, 36 and 37, and on no other API level.
 
 ## Requirements
 
-- Python 3.12 or newer. Tested on Linux and Windows with 3.12, 3.13 and 3.14, not
-  on macOS.
+- Python 3.12 or newer. CI tests Linux and Windows with 3.12, 3.13 and 3.14, not
+  macOS.
 - No Python dependencies.
 
 ## Documentation
@@ -88,7 +89,7 @@ It cannot read the clipboard, and it does not compile programs of your own.
 ## Questions and contributions
 
 - Bugs and questions: [GitHub issues](https://github.com/NekoBend/adbguest/issues)
-- Security problems: privately, see [SECURITY.md](SECURITY.md)
+- A suspected vulnerability: privately, see [SECURITY.md](SECURITY.md)
 - Pull requests are not accepted while adbguest is alpha.
 
 ## Development

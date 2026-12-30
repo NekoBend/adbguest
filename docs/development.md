@@ -20,11 +20,14 @@ refuses what no test here needs:
 
 | When | What is refused |
 | --- | --- |
-| during the whole test run | the network, starting a program |
-| while the function of a test runs | opening a file for writing, moving or deleting one, outside that test's own temporary folder |
+| during the whole test run | the network, starting a program, `multiprocessing`, `sqlite3` |
+| while the function of a test runs | opening a file for writing, moving or deleting one, outside the `tmp_path` of that test |
 
-Not judged: what happens to files while tests are collected and in fixtures, and
-writing to a file that a fixture had opened.
+- Write with a full path, such as `tmp_path / "file"`. Opening a relative name for
+  writing is refused, also inside `tmp_path`.
+- The second row does not hold while tests are collected and in fixtures, nor for
+  writing to a file that a fixture had opened.
+- The docstring of the file has the exact rules.
 
 ## Changing the helper
 

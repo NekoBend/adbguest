@@ -65,11 +65,11 @@ the helper was written for.
 - **The text holds no line feed,** because the first one ends it.
 - **Input that ends before a line feed:** the helper prints nothing, leaves the
   clipboard as it is and exits with status 1.
-- **The waiting ends** when one more byte arrives, after about 15 seconds, or when
-  the helper cannot look at its input any more.
-- **When a step other than the waiting fails,** it prints `error: ` with the name of
-  a Java class and exits with status 1. After `ok`, the text can then still be on
-  the clipboard.
+- **The waiting ends** when one more byte is there to read, after about 15 seconds,
+  or when looking at the input raises an exception.
+- **When something other than the waiting raises an exception,** the helper prints
+  `error: ` with the name of a Java class and exits with status 1. After `ok`, the
+  text can then still be on the clipboard.
 - **Each reply is a line of its own.** Android can print other lines before them,
   such as linker warnings.
 
@@ -132,7 +132,8 @@ not tried on a real device or on another API level.
 ## Beside uiprobe in one environment
 
 uiprobe shipped its own copy of the adbguest package until
-[commit 95ba989](https://github.com/NekoBend/uiprobe/commit/95ba989c311a791ef924920be5fa1256afd616f8).
+[commit 95ba989](https://github.com/NekoBend/uiprobe/commit/95ba989c311a791ef924920be5fa1256afd616f8)
+removed it.
 
 - Do not install a uiprobe from before that commit beside adbguest: both would claim
   the same files.
