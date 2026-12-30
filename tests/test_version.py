@@ -27,7 +27,7 @@ def test_the_readme_names_the_version() -> None:
 def test_the_package_tested_is_the_package_built() -> None:
     built = PYPROJECT["tool"]["uv"]["build-backend"]["module-name"]
     assert built == adbguest.__name__
-    # Not a copy that another distribution, such as uiprobe, has installed.
+    # The source of this checkout, and not an installed copy of the package.
     assert Path(adbguest.__file__).resolve().parent == ROOT / "src" / built
 
 
