@@ -23,12 +23,15 @@ refuses what no test here needs:
 | during the whole test run | the network, starting a program, importing `multiprocessing`, `sqlite3.connect()` |
 | while the function of a test runs | changes of files and folders outside the `tmp_path` of that test: writing, creating, moving, deleting, changing rights or times |
 
-- A test that does not take `tmp_path` may change no file at all.
+- Without `tmp_path`, taken by the test or by a fixture of it, the test may change no
+  file at all.
 - Write with a full path, such as `tmp_path / "file"`. Opening a relative name for
   writing is refused, also inside `tmp_path`.
 - The second row does not hold while tests are collected and in fixtures, nor for
   writing to a file that a fixture had opened.
-- The exact rules are the tables `REFUSED` and `CHANGES` in that file.
+- This is a summary. What is unclear is refused too, such as `shutil.rmtree()` on
+  Linux. The rules are the functions `_starts_or_connects()` and `_changes()` in that
+  file.
 
 ## Changing the helper
 

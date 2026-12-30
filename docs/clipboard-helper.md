@@ -67,9 +67,11 @@ the helper was written for.
   clipboard as it is and exits with status 1.
 - **The waiting ends** when one more byte is there to read, after about 15 seconds,
   or when anything in the waiting itself fails. The helper then tries to clear.
-- **When anything else fails,** a Java exception or a Java error, the helper prints
-  `error: ` with the name of its class and exits with status 1. After `ok`, the text
-  can then still be on the clipboard. (Step 1 is the exception: see there.)
+- **When anything else is thrown,** a Java exception or a Java error, the helper
+  prints `error: ` with a class name and exits with status 1. The name is that of the
+  cause, when what was thrown has one. After `ok`, the text can then still be on the
+  clipboard.
+- **A jar that could not be deleted is not reported:** step 1 ignores the answer.
 - **Each reply is a line of its own.** Android can print other lines before them,
   such as linker warnings.
 
@@ -117,7 +119,7 @@ All of them are below `/data/local/tmp`.
 | File or folder | When it stays |
 | --- | --- |
 | `uiprobe-clip.jar` | when the helper did not start, or could not delete it, which it does not report. Check after every run. |
-| `oat/<abi>/uiprobe-clip.odex`, `.vdex`, possibly `.art` | some Android versions leave these compiled copies; the helper does not remove them |
+| `oat/<abi>/uiprobe-clip.odex`, `oat/<abi>/uiprobe-clip.vdex`, possibly `oat/<abi>/uiprobe-clip.art` | some Android versions leave these compiled copies; the helper does not remove them |
 | `oat/<abi>`, empty | when only the files in it are removed |
 | `dalvik-cache` | seen on the API 24 emulator after a run in which `uiautomator` was used too |
 
