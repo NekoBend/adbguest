@@ -613,6 +613,9 @@ def adler32(data: bytes) -> int:
 
 def uleb(n: int) -> bytes:
     """Encode an unsigned LEB128 (spec: "LEB128")."""
+    if n < 0:  # shifting it right would never reach 0
+        msg = f"an unsigned LEB128 cannot hold {n}"
+        raise ValueError(msg)
     out = bytearray()
     while True:
         b, n = n & 0x7F, n >> 7
