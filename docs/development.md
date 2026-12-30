@@ -1,0 +1,40 @@
+# Development
+
+With [uv](https://docs.astral.sh/uv/), from the repository root:
+
+```sh
+uv sync --locked
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+```
+
+CI runs them on Linux and Windows with Python 3.12, 3.13 and 3.14. macOS is not
+tested in CI yet.
+
+## The guard of the tests
+
+The tests need no device and no adb. [`tests/conftest.py`](../tests/conftest.py)
+refuses what no test here needs:
+
+| When | What is refused |
+| --- | --- |
+| during the whole test run | the network, starting a program |
+| while the function of a test runs | opening a file for writing, moving or deleting one, outside that test's own temporary folder |
+
+Not judged: what happens to files while tests are collected and in fixtures, and
+writing to a file that a fixture had opened.
+
+## Changing the helper
+
+- A test builds the jar and checks its bytes with a DEX reader that is written apart
+  from the builder.
+- The hash stands in `adbguest.clipjar` and once more in `tests/test_clipjar.py`.
+- A change to the helper changes the hash. Try the new jar on emulators before you
+  update the two.
+
+## Where the code comes from
+
+It was first written in the [uiprobe](https://github.com/NekoBend/uiprobe)
+repository. A commit that comes from there names the one it was taken from.
