@@ -8,7 +8,7 @@ it again. adbguest builds its bytes; your program sends and runs them.
 ```python
 from adbguest.clipjar import DEVICE_JAR, pinned_jar, require_pinned
 
-jar = pinned_jar()  # the bytes to push to DEVICE_JAR
+jar = pinned_jar()  # the bytes that belong at DEVICE_JAR
 require_pinned(jar)  # the same check again, for example right before sending
 ```
 
@@ -50,6 +50,9 @@ The jar must be at `DEVICE_JAR`. The shell user runs it with:
 ```sh
 CLASSPATH=/data/local/tmp/uiprobe-clip.jar app_process / uiprobe.ClipHelper
 ```
+
+Write the file and start it in one command: see
+[Place it safely](#place-it-safely).
 
 The names `uiprobe-clip.jar` and `uiprobe.ClipHelper` come from the project that
 the helper was written for.
@@ -93,6 +96,65 @@ method has more than five arguments, or when one has another type. It cannot not
 an Android build that gives the same types another meaning.
 
 ## What the caller has to take care of
+
+### Place it safely
+
+Whoever can write to the jar before it starts decides what runs as the shell user.
+
+- **Do not use `adb push`.** On emulators with API 24, 36 and 37, a file pushed with
+  mode 600 had mode 666: by these rights, another app that knows the name could
+  change it.
+- **Write the jar with a shell command instead, and start it in the same one.**
+- **Send the 2,990 bytes of the jar first.** Send the text only after you read the line
+  `uiprobe-placed`. It says that the jar is written; the helper's `ok` comes later.
+
+The command, shortened. `J` stands for the path of the jar, and `close_and_clean_oat`
+for the steps below; until you write them, the command stops there:
+
+```sh
+umask 077
+( set -C
+  close_and_clean_oat || exit 1
+  rm -f J && dd bs=1 count=2990 2>/dev/null >J ) &&
+echo uiprobe-placed &&
+CLASSPATH=J exec app_process / uiprobe.ClipHelper
+```
+
+Why it is written like this:
+
+| Part | Why |
+| --- | --- |
+| `umask 077` | only the owner can open the jar and other files and folders that this command makes anew |
+| `set -C` with `>` | the jar is a new file: an existing file or link is never written into. `dd of=` would not be held to that. |
+| `bs=1 count=2990` | `dd` takes the jar and nothing of the text after it |
+| `&&` | nothing starts when a step before it failed |
+
+To close and clean `/data/local/tmp/oat`, in this order. "Stop" means that nothing is
+placed and nothing starts. Check each step by itself: a later one that works hides the
+failure of an earlier one.
+
+1. When it is a link, stop, also when the link leads nowhere. When it does not exist,
+   there is nothing to do.
+2. Take the right to write from group and others on it (`chmod go-w`), **before** you
+   list it. Stop when that fails.
+3. Stop when an entry in it is a link. Do the same as in step 2 for each folder in it.
+4. Stop when a folder cannot be read, searched or listed.
+5. Remove the three [compiled copies](#files-that-can-stay) by name in each folder, with
+   `rm -f`: one that is not there counts as removed. Stop when removing fails or when
+   one is still there.
+
+[stateset](https://github.com/NekoBend/stateset/blob/369c753e392eee29c09f77d1088983c8c5b97b0b/src/stateset/clipboard.py)
+has the whole command, tried on the emulators: `HELPER_COMMAND`. Better take that one
+than write your own. (It skips links when it closes folders, then refuses them when it
+cleans up. When it finds one, nothing is placed or started either.)
+
+This was found by looking at the rights of the file and, for API 36 and 37, at
+Android's access rules. For API 24 only the rights of the file were looked at. It was
+not tried with an app.
+
+stateset before [commit 369c753](https://github.com/NekoBend/stateset/commit/369c753e392eee29c09f77d1088983c8c5b97b0b)
+pushed the jar; its [changelog](https://github.com/NekoBend/stateset/blob/main/CHANGELOG.md#security)
+names the affected versions of the other tools and what to do.
 
 ### The text on the clipboard
 

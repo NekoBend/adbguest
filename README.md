@@ -20,8 +20,8 @@ print(DEVICE_JAR, len(jar))  # /data/local/tmp/uiprobe-clip.jar 2990
 - **Pinned:** `pinned_jar()` returns only the jar that was tried, checked by its
   SHA-256.
 
-adbguest does not talk to adb or to a device. Your program pushes the helper,
-runs it and cleans up, as
+adbguest does not talk to adb or to a device. Your program places the
+helper, runs it and cleans up, as
 [uiprobe](https://github.com/NekoBend/uiprobe) and the tools built with it do for
 `uidrive type --via clipboard`.
 
@@ -65,6 +65,8 @@ It cannot read the clipboard, and it does not compile programs of your own.
   ([what was seen](docs/clipboard-helper.md#the-text-on-the-clipboard)).
 - **Setting and clearing both replace what is on the clipboard,** also what
   somebody copied in between.
+- **Do not place it with `adb push`.** Others could change the file before it starts
+  ([the safe way](docs/clipboard-helper.md#place-it-safely)).
 - **Files can stay on the device.** Check after every run
   ([which files](docs/clipboard-helper.md#files-that-can-stay)).
 - **Send nothing that comes from `build_jar()` alone:** it does not check the

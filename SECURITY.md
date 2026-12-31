@@ -22,4 +22,4 @@ Any way to make adbguest break a rule that its documentation states is a vulnera
 
 Documented limits are not vulnerabilities, such as a text that stays on the clipboard after the adb connection was closed, or a jar or a compiled copy of it that is left behind. A limit as the documentation describes it can go in an ordinary issue. If you find a security impact that it does not describe, report it privately.
 
-How a helper is pushed, started and cleaned up is up to the program that uses adbguest. That program has its own security policy.
+How a helper is placed, started and cleaned up is up to the program that uses adbguest. That program has its own security policy.

@@ -28,9 +28,9 @@ refuses what no test here needs:
 - Write with a full path, such as `tmp_path / "file"`. Opening a relative name for
   writing is refused, also inside `tmp_path`.
 - The second row does not hold while tests are collected and in fixtures, nor for
-  writing to a file that a fixture had opened.
-- This is a summary. What is unclear is refused too, such as `shutil.rmtree()` on
-  Linux. The rules are the functions `_starts_or_connects()` and `_changes()` in that
+  writing through a file that a fixture had opened and left open.
+- This is a summary. What is unclear is refused too, such as `shutil.rmtree()` of a
+  folder with content on Linux. The rules are the functions `_starts_or_connects()` and `_changes()` in that
   file.
 
 ## Changing the helper
