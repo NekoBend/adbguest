@@ -8,7 +8,7 @@ it again. adbguest builds its bytes; your program sends and runs them.
 ```python
 from adbguest.clipjar import DEVICE_JAR, pinned_jar, require_pinned
 
-jar = pinned_jar()  # the bytes to push to DEVICE_JAR
+jar = pinned_jar()  # the bytes that belong at DEVICE_JAR
 require_pinned(jar)  # the same check again, for example right before sending
 ```
 
@@ -50,6 +50,9 @@ The jar must be at `DEVICE_JAR`. The shell user runs it with:
 ```sh
 CLASSPATH=/data/local/tmp/uiprobe-clip.jar app_process / uiprobe.ClipHelper
 ```
+
+Write the file and start it in one command: see
+[Place it safely](#place-it-safely).
 
 The names `uiprobe-clip.jar` and `uiprobe.ClipHelper` come from the project that
 the helper was written for.
@@ -93,6 +96,35 @@ method has more than five arguments, or when one has another type. It cannot not
 an Android build that gives the same types another meaning.
 
 ## What the caller has to take care of
+
+### Place it safely
+
+Whoever can write to the jar before it starts decides what runs as the shell user.
+
+- **Do not use `adb push`.** On emulators with API 24, 36 and 37, a file pushed with
+  mode 600 had mode 666: by these rights, another app that knows the name could
+  change it.
+- **Write the jar with a shell command instead, and start it in the same one:**
+  1. `umask 077`, for the jar and for what the helper's start leaves.
+  2. Take the right to write from group and others on `/data/local/tmp/oat` and the
+     folders in it, then remove the [compiled copies](#files-that-can-stay) there.
+     Stop when a folder is a link, cannot be read or closed, or when a copy stays.
+  3. Remove the old jar. With `set -C`, write exactly 2,990 bytes from the input into
+     a new one: an existing file or link is then never written into. `dd bs=1` takes
+     nothing of what comes after the jar.
+  4. Print a line of your own, then start the helper.
+- **Send the text only after that line.**
+
+[stateset](https://github.com/NekoBend/stateset/blob/main/src/stateset/clipboard.py)
+does it this way: `HELPER_COMMAND` is the whole command.
+
+This was found by looking at the rights of the file and, for API 36 and 37, at
+Android's access rules. For API 24 only the rights of the file were looked at. It was
+not tried with an app, and no case is known.
+
+stateset before [commit 369c753](https://github.com/NekoBend/stateset/commit/369c753e392eee29c09f77d1088983c8c5b97b0b)
+pushed the jar; its [changelog](https://github.com/NekoBend/stateset/blob/main/CHANGELOG.md)
+names the affected versions of the other tools.
 
 ### The text on the clipboard
 
