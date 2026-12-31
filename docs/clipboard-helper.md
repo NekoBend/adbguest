@@ -106,16 +106,17 @@ Whoever can write to the jar before it starts decides what runs as the shell use
   change it.
 - **Write the jar with a shell command instead, and start it in the same one.**
 - **Send the 2,990 bytes of the jar first.** Send the text only after you read the line
-  `placed`.
+  `uiprobe-placed`. It says that the jar is written; the helper's `ok` comes later.
 
-The command, with `J` for the path of the jar:
+The command, shortened. `J` stands for the path of the jar, and `close_and_clean_oat`
+for the steps below; until you write them, the command stops there:
 
 ```sh
 umask 077
 ( set -C
-  # here: close and clean /data/local/tmp/oat, and `exit 1` when that fails
+  close_and_clean_oat || exit 1
   rm -f J && dd bs=1 count=2990 2>/dev/null >J ) &&
-echo placed &&
+echo uiprobe-placed &&
 CLASSPATH=J exec app_process / uiprobe.ClipHelper
 ```
 
@@ -123,19 +124,21 @@ Why it is written like this:
 
 | Part | Why |
 | --- | --- |
-| `umask 077` | only the owner can open the jar, and what the start of the helper makes |
+| `umask 077` | only the owner can open the jar and other files and folders that this command makes anew |
 | `set -C` with `>` | the jar is a new file: an existing file or link is never written into. `dd of=` would not be held to that. |
 | `bs=1 count=2990` | `dd` takes the jar and nothing of the text after it |
 | `&&` | nothing starts when a step before it failed |
 
 To close and clean `/data/local/tmp/oat`, in this order:
 
-1. When it does not exist, there is nothing to do. When it is a link, stop.
+1. When it is a link, stop, also when the link leads nowhere. When it does not exist,
+   there is nothing to do.
 2. Take the right to write from group and others on it, **before** you list it.
-3. Do the same for each real folder in it. Stop when an entry is a link.
+3. Stop when an entry in it is a link. Do the same as in step 2 for each folder in it.
 4. Stop when a folder cannot be read, searched or listed.
-5. Remove the three [compiled copies](#files-that-can-stay) by name in each folder. Stop
-   when removing fails or when one is still there.
+5. Remove the three [compiled copies](#files-that-can-stay) by name in each folder, with
+   `rm -f`: one that is not there counts as removed. Stop when removing fails or when
+   one is still there.
 
 [stateset](https://github.com/NekoBend/stateset/blob/369c753e392eee29c09f77d1088983c8c5b97b0b/src/stateset/clipboard.py)
 has the whole command, tried on the emulators: `HELPER_COMMAND`. Better take that one
@@ -146,8 +149,8 @@ Android's access rules. For API 24 only the rights of the file were looked at. I
 not tried with an app.
 
 stateset before [commit 369c753](https://github.com/NekoBend/stateset/commit/369c753e392eee29c09f77d1088983c8c5b97b0b)
-pushed the jar; its [changelog](https://github.com/NekoBend/stateset/blob/main/CHANGELOG.md)
-names the affected versions of the other tools.
+pushed the jar; its [changelog](https://github.com/NekoBend/stateset/blob/main/CHANGELOG.md#security)
+names the affected versions of the other tools and what to do.
 
 ### The text on the clipboard
 
