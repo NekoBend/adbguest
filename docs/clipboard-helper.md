@@ -104,23 +104,46 @@ Whoever can write to the jar before it starts decides what runs as the shell use
 - **Do not use `adb push`.** On emulators with API 24, 36 and 37, a file pushed with
   mode 600 had mode 666: by these rights, another app that knows the name could
   change it.
-- **Write the jar with a shell command instead, and start it in the same one:**
-  1. `umask 077`, for the jar and for what the helper's start leaves.
-  2. Take the right to write from group and others on `/data/local/tmp/oat` and the
-     folders in it, then remove the [compiled copies](#files-that-can-stay) there.
-     Stop when a folder is a link, cannot be read or closed, or when a copy stays.
-  3. Remove the old jar. With `set -C`, write exactly 2,990 bytes from the input into
-     a new one: an existing file or link is then never written into. `dd bs=1` takes
-     nothing of what comes after the jar.
-  4. Print a line of your own, then start the helper.
-- **Send the text only after that line.**
+- **Write the jar with a shell command instead, and start it in the same one.**
+- **Send the 2,990 bytes of the jar first.** Send the text only after you read the line
+  `placed`.
 
-[stateset](https://github.com/NekoBend/stateset/blob/main/src/stateset/clipboard.py)
-does it this way: `HELPER_COMMAND` is the whole command.
+The command, with `J` for the path of the jar:
+
+```sh
+umask 077
+( set -C
+  # here: close and clean /data/local/tmp/oat, and `exit 1` when that fails
+  rm -f J && dd bs=1 count=2990 2>/dev/null >J ) &&
+echo placed &&
+CLASSPATH=J exec app_process / uiprobe.ClipHelper
+```
+
+Why it is written like this:
+
+| Part | Why |
+| --- | --- |
+| `umask 077` | only the owner can open the jar, and what the start of the helper makes |
+| `set -C` with `>` | the jar is a new file: an existing file or link is never written into. `dd of=` would not be held to that. |
+| `bs=1 count=2990` | `dd` takes the jar and nothing of the text after it |
+| `&&` | nothing starts when a step before it failed |
+
+To close and clean `/data/local/tmp/oat`, in this order:
+
+1. When it does not exist, there is nothing to do. When it is a link, stop.
+2. Take the right to write from group and others on it, **before** you list it.
+3. Do the same for each real folder in it. Stop when an entry is a link.
+4. Stop when a folder cannot be read, searched or listed.
+5. Remove the three [compiled copies](#files-that-can-stay) by name in each folder. Stop
+   when removing fails or when one is still there.
+
+[stateset](https://github.com/NekoBend/stateset/blob/369c753e392eee29c09f77d1088983c8c5b97b0b/src/stateset/clipboard.py)
+has the whole command, tried on the emulators: `HELPER_COMMAND`. Better take that one
+than write your own.
 
 This was found by looking at the rights of the file and, for API 36 and 37, at
 Android's access rules. For API 24 only the rights of the file were looked at. It was
-not tried with an app, and no case is known.
+not tried with an app.
 
 stateset before [commit 369c753](https://github.com/NekoBend/stateset/commit/369c753e392eee29c09f77d1088983c8c5b97b0b)
 pushed the jar; its [changelog](https://github.com/NekoBend/stateset/blob/main/CHANGELOG.md)
