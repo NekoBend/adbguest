@@ -145,8 +145,8 @@ failure of an earlier one.
 
 [stateset](https://github.com/NekoBend/stateset/blob/369c753e392eee29c09f77d1088983c8c5b97b0b/src/stateset/clipboard.py)
 has the whole command, tried on the emulators: `HELPER_COMMAND`. Better take that one
-than write your own. (It closes all folders first and looks for links after that; when
-it finds one, it starts nothing either.)
+than write your own. (It skips links when it closes folders, then refuses them when it
+cleans up. When it finds one, nothing is placed or started either.)
 
 This was found by looking at the rights of the file and, for API 36 and 37, at
 Android's access rules. For API 24 only the rights of the file were looked at. It was
