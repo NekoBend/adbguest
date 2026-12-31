@@ -129,11 +129,14 @@ Why it is written like this:
 | `bs=1 count=2990` | `dd` takes the jar and nothing of the text after it |
 | `&&` | nothing starts when a step before it failed |
 
-To close and clean `/data/local/tmp/oat`, in this order:
+To close and clean `/data/local/tmp/oat`, in this order. "Stop" means that nothing is
+placed and nothing starts. Check each step by itself: a later one that works hides the
+failure of an earlier one.
 
 1. When it is a link, stop, also when the link leads nowhere. When it does not exist,
    there is nothing to do.
-2. Take the right to write from group and others on it, **before** you list it.
+2. Take the right to write from group and others on it (`chmod go-w`), **before** you
+   list it. Stop when that fails.
 3. Stop when an entry in it is a link. Do the same as in step 2 for each folder in it.
 4. Stop when a folder cannot be read, searched or listed.
 5. Remove the three [compiled copies](#files-that-can-stay) by name in each folder, with
@@ -142,7 +145,8 @@ To close and clean `/data/local/tmp/oat`, in this order:
 
 [stateset](https://github.com/NekoBend/stateset/blob/369c753e392eee29c09f77d1088983c8c5b97b0b/src/stateset/clipboard.py)
 has the whole command, tried on the emulators: `HELPER_COMMAND`. Better take that one
-than write your own.
+than write your own. (It closes all folders first and looks for links after that; when
+it finds one, it starts nothing either.)
 
 This was found by looking at the rights of the file and, for API 36 and 37, at
 Android's access rules. For API 24 only the rights of the file were looked at. It was
