@@ -10,9 +10,9 @@ uv run ruff format --check .
 uv run ty check
 ```
 
-CI runs them on Linux and Windows with Python 3.12 to 3.15. The
-free-threaded builds 3.14t and 3.15t run too, but a failure there does not fail the
-run. macOS is not tested in CI yet.
+CI runs them on Linux and Windows with Python 3.12 to 3.15, and with the
+free-threaded builds 3.14t and 3.15t. When the tests fail on a free-threaded build, CI
+only warns. macOS is not tested in CI yet.
 
 ## The guard of the tests
 
