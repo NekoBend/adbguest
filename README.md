@@ -76,8 +76,8 @@ It cannot read the clipboard, and it does not compile programs of your own.
 
 ## Requirements
 
-- Python 3.12 or newer. CI tests Linux and Windows with 3.12, 3.13 and 3.14, not
-  macOS.
+- Python 3.12 or newer. CI tests Linux and Windows with 3.12 to 3.15 and the
+  free-threaded 3.14t and 3.15t, not macOS.
 - No Python dependencies.
 
 ## Documentation
