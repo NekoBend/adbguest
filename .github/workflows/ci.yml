@@ -13,11 +13,18 @@ jobs:
     name: check (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 20 }}
+    continue-on-error: ${{ matrix.may-fail || false }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.12", "3.13", "3.14"]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+        # The free-threaded builds show problems early; they do not fail the run.
+        include:
+          - {os: ubuntu-latest, python-version: "3.14t", may-fail: true}
+          - {os: windows-latest, python-version: "3.14t", may-fail: true}
+          - {os: ubuntu-latest, python-version: "3.15t", may-fail: true}
+          - {os: windows-latest, python-version: "3.15t", may-fail: true}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
